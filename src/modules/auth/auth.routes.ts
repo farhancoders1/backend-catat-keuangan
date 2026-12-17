@@ -5,7 +5,7 @@ import { asyncHandler } from "../../lib/async-handler";
 import { requireAuth } from "../../middlewares/auth";
 import { validate } from "../../middlewares/validate";
 import * as svc from "./auth.service";
-import { changePasswordSchema, loginSchema, registerSchema, updateProfileSchema } from "./auth.schemas";
+import { changePasswordSchema, forgotSchema, loginSchema, registerSchema, resetSchema, updateProfileSchema } from "./auth.schemas";
 
 const COOKIE = "rt";
 const cookieOpts = {
@@ -19,7 +19,7 @@ const setRefresh = (res: Response, token: string) => res.cookie(COOKIE, token, c
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60_000,
-  limit: env.NODE_ENV === "test" ? 1000 : 20,
+  limit: env.NODE_ENV === "test" ? 1000 : env.AUTH_RATE_LIMIT,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: { code: "RATE_LIMITED", message: "Terlalu banyak percobaan. Coba lagi nanti." } },
@@ -63,6 +63,26 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     await svc.logout(req.cookies?.[COOKIE]);
     res.clearCookie(COOKIE, { ...cookieOpts, maxAge: undefined });
+    res.status(204).end();
+  }),
+);
+
+authRouter.post(
+  "/forgot-password",
+  authLimiter,
+  validate(forgotSchema),
+  asyncHandler(async (req, res) => {
+    await svc.forgotPassword(req.body.email);
+    res.json({ data: { message: "Jika email terdaftar, tautan pengaturan ulang telah dikirim." } });
+  }),
+);
+
+authRouter.post(
+  "/reset-password",
+  authLimiter,
+  validate(resetSchema),
+  asyncHandler(async (req, res) => {
+    await svc.resetPassword(req.body.token, req.body.password);
     res.status(204).end();
   }),
 );

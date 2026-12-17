@@ -1,6 +1,7 @@
 import argon2 from "argon2";
 import { env } from "../../config/env";
-import { conflict, unauthorized } from "../../lib/errors";
+import { badRequest, conflict, unauthorized } from "../../lib/errors";
+import { sendMail } from "../../lib/mailer";
 import { prisma } from "../../lib/prisma";
 import { hashToken, newRefreshToken, signAccessToken } from "../../lib/tokens";
 import { DEFAULT_CATEGORIES } from "../categories/default-categories";
@@ -76,4 +77,31 @@ export async function changePassword(userId: string, current: string, next: stri
   if (!(await argon2.verify(user.passwordHash, current))) throw unauthorized("Password saat ini salah.");
   await prisma.user.update({ where: { id: userId }, data: { passwordHash: await argon2.hash(next) } });
   await prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+}
+
+const RESET_TTL_MS = 60 * 60 * 1000;
+
+/** Selalu sukses di sisi pemanggil agar email terdaftar tidak bisa ditebak. */
+export async function forgotPassword(email: string) {
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) return;
+  const token = newRefreshToken();
+  await prisma.passwordResetToken.create({
+    data: { userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + RESET_TTL_MS) },
+  });
+  await sendMail({
+    to: user.email,
+    subject: "Atur ulang password Catat Keuangan",
+    text: `Halo ${user.name},\n\nBuka tautan ini untuk mengatur ulang password (berlaku 1 jam):\n${env.APP_URL}/reset-password?token=${token}\n\nAbaikan email ini jika bukan Anda yang meminta.`,
+  });
+}
+
+export async function resetPassword(token: string, newPassword: string) {
+  const row = await prisma.passwordResetToken.findUnique({ where: { tokenHash: hashToken(token) } });
+  if (!row || row.usedAt || row.expiresAt < new Date()) throw badRequest("Tautan tidak valid atau sudah kedaluwarsa.");
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: row.userId }, data: { passwordHash: await argon2.hash(newPassword) } }),
+    prisma.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
+    prisma.refreshToken.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+  ]);
 }

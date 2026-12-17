@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import { Prisma } from "@prisma/client";
+import { MulterError } from "multer";
 import { AppError } from "../lib/errors";
 
 export const notFoundHandler: RequestHandler = (_req, res) => {
@@ -11,6 +12,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     return res
       .status(err.status)
       .json({ error: { code: err.code, message: err.message, details: err.details } });
+  }
+  if (err instanceof MulterError) {
+    const big = err.code === "LIMIT_FILE_SIZE";
+    return res.status(big ? 413 : 400).json({ error: { code: "UPLOAD_ERROR", message: big ? "Ukuran file maksimal 5 MB." : "Unggahan tidak valid." } });
   }
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
     return res

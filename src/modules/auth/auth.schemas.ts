@@ -17,3 +17,9 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),
   newPassword: z.string().min(8, "Password minimal 8 karakter").max(128),
 });
+
+export const forgotSchema = z.object({ email: z.string().trim().toLowerCase().email("Email tidak valid") });
+export const resetSchema = z.object({
+  token: z.string().min(10),
+  password: z.string().min(8, "Password minimal 8 karakter").max(128),
+});

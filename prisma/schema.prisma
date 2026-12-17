@@ -38,6 +38,7 @@ model User {
   transactions  Transaction[]
   budgets       Budget[]
   refreshTokens RefreshToken[]
+  resetTokens   PasswordResetToken[]
 }
 
 model RefreshToken {
@@ -126,4 +127,16 @@ model Budget {
   category Category @relation(fields: [categoryId], references: [id])
 
   @@unique([userId, categoryId, month])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

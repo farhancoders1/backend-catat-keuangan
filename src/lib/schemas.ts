@@ -1,7 +1,15 @@
 import { z } from "zod";
 
-export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD");
-export const isoMonth = z.string().regex(/^\d{4}-\d{2}$/, "Format bulan harus YYYY-MM");
+export const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD")
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00.000Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
+  }, "Tanggal tidak valid");
+export const isoMonth = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format bulan harus YYYY-MM");
 /** Nominal uang sebagai string desimal positif, mis. "125000.50". */
 export const money = z
   .union([z.string(), z.number()])
